@@ -1,4 +1,5 @@
 <?php
+
 /**
  * This file is part of phiremock-codeception-extension.
  *
@@ -123,7 +124,7 @@ class Phiremock extends CodeceptionExtension
             $this->extensionConfig->getInterface(),
             $this->extensionConfig->getPort(),
             $this->extensionConfig->isSecure()
-            );
+        );
 
         $start = \microtime(true);
         $interval = $this->extensionConfig->getWaitUntilReadyIntervalMicros();
@@ -138,7 +139,7 @@ class Phiremock extends CodeceptionExtension
             if ($elapsed > $timeout) {
                 throw new \RuntimeException(
                     \sprintf('Phiremock failed to start within %d seconds', $this->extensionConfig->getWaitUntilReadyTimeout())
-                    );
+                );
             }
         }
         $this->writeln('Phiremock is ready!');
