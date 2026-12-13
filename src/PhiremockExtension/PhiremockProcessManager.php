@@ -56,6 +56,17 @@ class PhiremockProcessManager
         $this->processes = [];
     }
 
+    public function isRunning(): bool
+    {
+        foreach ($this->processes as $process) {
+            if (!$process->isRunning()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function initProcess(CommandBuilder $builder): Process
     {
         $commandline = $builder->build();

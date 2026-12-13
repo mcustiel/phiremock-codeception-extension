@@ -172,6 +172,16 @@ class Phiremock extends CodeceptionExtension
         $interval = $instance->getWaitUntilReadyIntervalMicros();
         $timeout = $instance->getWaitUntilReadyTimeout();
         while (true) {
+            if (!$this->process->isRunning()) {
+                throw new \RuntimeException(
+                    \sprintf(
+                        'Phiremock process on %s:%s exited before becoming ready',
+                        $instance->getInterface(),
+                        $instance->getPort()
+                    )
+                );
+            }
+
             if ($readinessChecker->isReady()) {
                 return;
             }
