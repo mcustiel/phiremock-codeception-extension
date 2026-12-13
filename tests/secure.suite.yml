@@ -12,4 +12,4 @@ modules:
     config:
         PhpBrowser:
             url: 'https://localhost:18443'
-            verify: false
+            verify: tests/_data/certificate-cert.pem

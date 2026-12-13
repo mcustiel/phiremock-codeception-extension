@@ -64,30 +64,28 @@ class Phiremock extends CodeceptionExtension
     public function startProcess(SuiteEvent $event): void
     {
         $suite = $event->getSuite();
-        $startedInstances = [];
+        $this->startedInstances = [];
 
         if ($this->mustRunForSuite($suite, $this->extensionConfig->getSuites())) {
             $this->writeln('Starting default phiremock instance...');
             $this->process->start($this->extensionConfig);
-            $startedInstances[] = $this->extensionConfig;
+            $this->startedInstances[] = $this->extensionConfig;
         }
 
         foreach ($this->extensionConfig->getExtraInstances() as $configInstance) {
             if ($this->mustRunForSuite($suite, $configInstance->getSuites())) {
                 $this->writeln('Starting extra phiremock instance...');
                 $this->process->start($configInstance);
-                $startedInstances[] = $configInstance;
+                $this->startedInstances[] = $configInstance;
             }
         }
 
-        $this->startedInstances = $startedInstances;
-
-        if ($startedInstances === []) {
+        if ($this->startedInstances === []) {
             return;
         }
 
         $this->executeDelay();
-        $this->waitUntilReady($startedInstances);
+        $this->waitUntilReady($this->startedInstances);
     }
 
     public function stopProcess(): void
@@ -172,6 +170,16 @@ class Phiremock extends CodeceptionExtension
         $interval = $instance->getWaitUntilReadyIntervalMicros();
         $timeout = $instance->getWaitUntilReadyTimeout();
         while (true) {
+            if (!$this->process->isRunning()) {
+                throw new \RuntimeException(
+                    \sprintf(
+                        'Phiremock process on %s:%s exited before becoming ready',
+                        $instance->getInterface(),
+                        $instance->getPort()
+                    )
+                );
+            }
+
             if ($readinessChecker->isReady()) {
                 return;
             }

@@ -81,6 +81,17 @@ class PhiremockProcessManager
         $this->processes = [];
     }
 
+    public function isRunning(): bool
+    {
+        foreach ($this->processes as $process) {
+            if (!$process->isRunning()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * Returns a copy of the command arguments with the token following the passphrase flag masked.
      */

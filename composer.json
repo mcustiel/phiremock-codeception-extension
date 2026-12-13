@@ -44,7 +44,8 @@
 		"mcustiel/phiremock-server": "^3.0",
 		"codeception/module-rest": "^3.0",
 		"codeception/module-phpbrowser": "^4.0",
-		"guzzlehttp/guzzle": "^7.0|^8.0"
+		"guzzlehttp/guzzle": "^7.0|^8.0",
+		"mcustiel/phiremock-client": "^3.0"
 	},
 	"suggest": {
 		"ext-curl": "Required only for the wait_until_ready fallback when mcustiel/phiremock-client is not installed",
