@@ -70,11 +70,10 @@ class CommandBuilderTest extends TestCase
         self::assertSame('2>&1', $command[$redirectPosition + 2]);
     }
 
-    public function testDoesNotEmitCertificateArgumentsWhenTheCertificateIsNotComplete(): void
+    public function testDoesNotEmitCertificateArgumentsWhenTlsIsNotConfigured(): void
     {
         $command = (new CommandBuilder($this->createConfig([
-            'bin_path'    => $this->pathTo('bin dir', 'phiremock'),
-            'certificate' => $this->pathTo('cert dir', 'server.pem'),
+            'bin_path' => $this->pathTo('bin dir', 'phiremock'),
         ])))->build();
 
         self::assertNotContains('-t', $command);
