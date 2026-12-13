@@ -1,10 +1,10 @@
 <?php
 
 /**
- * This file is part of codeception-phiremock-extension.
+ * This file is part of phiremock-codeception-extension.
  *
  * phiremock-codeception-extension is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
+ * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
@@ -19,27 +19,40 @@
 
 namespace Mcustiel\Phiremock\Codeception\Extension\ReadinessChecker;
 
-use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\GuzzleException;
 use Mcustiel\Phiremock\Client\Phiremock;
-use Mcustiel\Phiremock\Codeception\Extension\ReadinessCheckerInterface;
+use Mcustiel\Phiremock\Codeception\Extension\FailureReportingReadinessCheckerInterface;
 
-class PhiremockClientChecker implements ReadinessCheckerInterface
+class PhiremockClientChecker implements FailureReportingReadinessCheckerInterface
 {
+    /** @var Phiremock */
     private $client;
+
+    /** @var string|null */
+    private $lastFailureMessage;
 
     public function __construct(Phiremock $client)
     {
         $this->client = $client;
+        $this->lastFailureMessage = null;
     }
 
     public function isReady(): bool
     {
         try {
             $this->client->reset();
+            $this->lastFailureMessage = null;
+
             return true;
-        } catch (ConnectException $e) {
+        } catch (GuzzleException $e) {
+            $this->lastFailureMessage = $e->getMessage();
         }
 
         return false;
+    }
+
+    public function getLastFailureMessage(): ?string
+    {
+        return $this->lastFailureMessage;
     }
 }
