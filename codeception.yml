@@ -15,14 +15,25 @@ extensions:
         - \Codeception\Extension\Phiremock
     config:
         \Codeception\Extension\Phiremock:
+            listen: 127.0.0.1:18080
             debug: true
-            start_delay: 1
+            expectations_path:
+            server_factory: Mcustiel\Phiremock\Codeception\Module\Tests\Helpers\FactoryWithGuzzle7
+            wait_until_ready: true
+            wait_until_ready_timeout: 10
+            wait_until_ready_interval: 10000
             suites:
-              - unit
+                - acceptance
             extra_instances:
-              -
-                listen: 0.0.0.0:18080
-                debug: true
-                expectations_path:
-                server_factory: Mcustiel\Phiremock\Codeception\Module\Tests\Helpers\FactoryWithGuzzle7
-                logs_path: tests/_output/phiremock.extra.log
+                -
+                    listen: 127.0.0.1:18443
+                    debug: true
+                    expectations_path:
+                    certificate: tests/_data/certificate-cert.pem
+                    certificate_key: tests/_data/certificate-key.key
+                    logs_path: tests/_output/phiremock.secure.log
+                    wait_until_ready: true
+                    wait_until_ready_timeout: 10
+                    wait_until_ready_interval: 10000
+                    suites:
+                        - secure

@@ -24,8 +24,10 @@ use Codeception\Exception\ConfigurationException;
 use Codeception\Extension as CodeceptionExtension;
 use Codeception\Suite;
 use Mcustiel\Phiremock\Codeception\Extension\Config;
+use Mcustiel\Phiremock\Codeception\Extension\FailureReportingReadinessCheckerInterface;
 use Mcustiel\Phiremock\Codeception\Extension\PhiremockProcessManager;
 use Mcustiel\Phiremock\Codeception\Extension\ReadinessCheckerFactory;
+use Mcustiel\Phiremock\Codeception\Extension\ReadinessCheckerInterface;
 
 class Phiremock extends CodeceptionExtension
 {
@@ -44,6 +46,9 @@ class Phiremock extends CodeceptionExtension
     /** @var Config */
     private $extensionConfig;
 
+    /** @var Config[] */
+    private $startedInstances = [];
+
     /**  @throws ConfigurationException */
     public function __construct(
         array $config,
@@ -58,25 +63,42 @@ class Phiremock extends CodeceptionExtension
 
     public function startProcess(SuiteEvent $event): void
     {
-        $this->writeln('Starting default phiremock instance...');
         $suite = $event->getSuite();
+        $startedInstances = [];
+
         if ($this->mustRunForSuite($suite, $this->extensionConfig->getSuites())) {
+            $this->writeln('Starting default phiremock instance...');
             $this->process->start($this->extensionConfig);
+            $startedInstances[] = $this->extensionConfig;
         }
+
         foreach ($this->extensionConfig->getExtraInstances() as $configInstance) {
             if ($this->mustRunForSuite($suite, $configInstance->getSuites())) {
                 $this->writeln('Starting extra phiremock instance...');
                 $this->process->start($configInstance);
+                $startedInstances[] = $configInstance;
             }
         }
+
+        $this->startedInstances = $startedInstances;
+
+        if ($startedInstances === []) {
+            return;
+        }
+
         $this->executeDelay();
-        $this->waitUntilReady();
+        $this->waitUntilReady($startedInstances);
     }
 
     public function stopProcess(): void
     {
+        if ($this->startedInstances === []) {
+            return;
+        }
+
         $this->writeln('Stopping phiremock...');
         $this->process->stop();
+        $this->startedInstances = [];
     }
 
     public function getOutputCallable(): callable
@@ -112,36 +134,72 @@ class Phiremock extends CodeceptionExtension
         }
     }
 
-    private function waitUntilReady(): void
+    /**
+     * @param Config[] $instances
+     */
+    private function waitUntilReady(array $instances): void
     {
-        if (!$this->extensionConfig->waitUntilReady()) {
+        $instancesToWaitFor = \array_filter(
+            $instances,
+            static function (Config $instance): bool {
+                return $instance->waitUntilReady();
+            }
+        );
+
+        if ($instancesToWaitFor === []) {
             return;
         }
 
         $this->writeln('Waiting until Phiremock is ready...');
 
+        foreach ($instancesToWaitFor as $instance) {
+            $this->waitForInstance($instance);
+        }
+
+        $this->writeln('Phiremock is ready!');
+    }
+
+    private function waitForInstance(Config $instance): void
+    {
         $readinessChecker = ReadinessCheckerFactory::create(
-            $this->extensionConfig->getInterface(),
-            $this->extensionConfig->getPort(),
-            $this->extensionConfig->isSecure()
+            $instance->getInterface(),
+            $instance->getPort(),
+            $instance->isSecure(),
+            $instance->getCertificatePath()
         );
 
         $start = \microtime(true);
-        $interval = $this->extensionConfig->getWaitUntilReadyIntervalMicros();
-        $timeout = $this->extensionConfig->getWaitUntilReadyTimeout();
+        $interval = $instance->getWaitUntilReadyIntervalMicros();
+        $timeout = $instance->getWaitUntilReadyTimeout();
         while (true) {
             if ($readinessChecker->isReady()) {
-                break;
+                return;
             }
             \usleep($interval);
             $elapsed = (int) (\microtime(true) - $start);
 
             if ($elapsed > $timeout) {
                 throw new \RuntimeException(
-                    \sprintf('Phiremock failed to start within %d seconds', $this->extensionConfig->getWaitUntilReadyTimeout())
+                    \sprintf(
+                        'Phiremock failed to start on %s:%s within %d seconds%s',
+                        $instance->getInterface(),
+                        $instance->getPort(),
+                        $timeout,
+                        $this->formatReadinessFailure($readinessChecker)
+                    )
                 );
             }
         }
-        $this->writeln('Phiremock is ready!');
+    }
+
+    private function formatReadinessFailure(ReadinessCheckerInterface $readinessChecker): string
+    {
+        if (!$readinessChecker instanceof FailureReportingReadinessCheckerInterface) {
+            return '';
+        }
+
+        $message = $readinessChecker->getLastFailureMessage();
+
+        return $message !== null && $message !== '' ? ' Last error: ' . $message : '';
     }
 }
