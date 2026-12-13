@@ -100,14 +100,13 @@ class Config
         $this->initExpectationsPath($config);
         $this->initServerFactory($config);
         $this->initDelay($config);
-        $this->phiremockPath = new Path($config['bin_path']);
-        $this->logsPath = new Path($config['logs_path']);
+        $this->phiremockPath = new Path($this->getNonEmptyStringOption($config, 'bin_path'));
+        $this->logsPath = new Path($this->getNonEmptyStringOption($config, 'logs_path'));
         $this->debug = (bool) $config['debug'];
-        $this->initCertificatePath($config);
-        $this->initCertificateKeyPath($config);
+        $this->initCertificates($config);
         $this->certificatePassphrase = $config['cert_passphrase'];
         $this->initExtraInstances($config);
-        $this->suites = $config['suites'];
+        $this->suites = $this->initSuites($config);
         $this->waitUntilReady = (bool) $config['wait_until_ready'];
         $this->waitUntilReadyTimeout = (int) $config['wait_until_ready_timeout'];
         $this->waitUntilReadyCheckIntervalMicros = (int) $config['wait_until_ready_interval'];
@@ -123,7 +122,7 @@ class Config
         return $this->interface;
     }
 
-    public function getPort(): string
+    public function getPort(): int
     {
         return $this->port;
     }
@@ -131,11 +130,6 @@ class Config
     public function isDebugMode(): bool
     {
         return $this->debug;
-    }
-
-    public function getStartDelay(): string
-    {
-        return $this->delay;
     }
 
     public function getPhiremockPath(): string
@@ -210,13 +204,105 @@ class Config
         return Configuration::outputDir();
     }
 
+    /** @throws ConfigurationException */
     private function initInterfaceAndPort(array $config): void
     {
-        if (isset($config['listen'])) {
-            $parts = explode(':', $config['listen']);
-            $this->interface = $parts[0];
-            $this->port = (int) (isset($parts[1]) ? $parts[1] : self::DEFAULT_PORT);
+        $listen = array_key_exists('listen', $config) ? $config['listen'] : null;
+        if ($listen === null) {
+            $this->interface = self::DEFAULT_INTERFACE;
+            $this->port = self::DEFAULT_PORT;
+            return;
         }
+        if (!is_string($listen)) {
+            throw new ConfigurationException('The "listen" option must be a string in the form "host" or "host:port"');
+        }
+
+        $listen = trim($listen);
+        if ($listen === '') {
+            throw new ConfigurationException('The "listen" option must not be empty');
+        }
+
+        [$interface, $port] = $this->splitListen($listen);
+        if ($interface === '') {
+            throw new ConfigurationException('The "listen" option must contain a non-empty interface');
+        }
+
+        $this->interface = $interface;
+        $this->port = $this->parsePort($port);
+    }
+
+    /**
+     * @return array{0: string, 1: ?string}
+     *
+     * @throws ConfigurationException
+     */
+    private function splitListen(string $listen): array
+    {
+        if ($listen[0] === '[') {
+            return $this->splitBracketedListen($listen);
+        }
+
+        if (substr_count($listen, ':') > 1) {
+            $this->ensureIpv6InterfaceIsValid($listen);
+
+            return [$listen, null];
+        }
+
+        $parts = explode(':', $listen, 2);
+
+        return [$parts[0], $parts[1] ?? null];
+    }
+
+    /**
+     * @return array{0: string, 1: ?string}
+     *
+     * @throws ConfigurationException
+     */
+    private function splitBracketedListen(string $listen): array
+    {
+        $closingBracket = strpos($listen, ']');
+        if ($closingBracket === false) {
+            throw new ConfigurationException('The "listen" option contains an invalid IPv6 address');
+        }
+
+        $interface = substr($listen, 1, $closingBracket - 1);
+        $this->ensureIpv6InterfaceIsValid($interface);
+
+        $remainder = substr($listen, $closingBracket + 1);
+        if ($remainder === '') {
+            return [$interface, null];
+        }
+        if ($remainder[0] !== ':') {
+            throw new ConfigurationException('The "listen" option contains an invalid IPv6 address');
+        }
+
+        return [$interface, substr($remainder, 1)];
+    }
+
+    /** @throws ConfigurationException */
+    private function ensureIpv6InterfaceIsValid(string $interface): void
+    {
+        if (filter_var($interface, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            throw new ConfigurationException('The "listen" option must contain a valid IPv6 address');
+        }
+    }
+
+    /** @throws ConfigurationException */
+    private function parsePort(?string $port): int
+    {
+        if ($port === null) {
+            return self::DEFAULT_PORT;
+        }
+        if ($port === '' || !ctype_digit($port)) {
+            throw new ConfigurationException('The "listen" option must contain a valid port between 1 and 65535');
+        }
+
+        $portNumber = (int) $port;
+        if ($portNumber < 1 || $portNumber > 65535) {
+            throw new ConfigurationException('The "listen" option must contain a valid port between 1 and 65535');
+        }
+
+        return $portNumber;
     }
 
     private function initExpectationsPath(array $config): void
@@ -236,39 +322,117 @@ class Config
         $this->serverFactory = $factory;
     }
 
+    /** @throws ConfigurationException */
     private function initDelay(array $config): void
     {
-        if (isset($config['startDelay'])) {
+        if (array_key_exists('startDelay', $config)) {
             call_user_func($this->output, 'PHIREMOCK/DEPRECATION: startDelay option is deprecated and will be removed. Please use start_delay');
-            $this->delay = (int) $config['startDelay'];
+            $this->delay = $this->parseDelay($config['startDelay']);
             return;
         }
 
-        if (is_int($config['start_delay']) && $config['start_delay'] >= 0) {
-            $this->delay = (int) $config['start_delay'];
+        $startDelay = array_key_exists('start_delay', $config) ? $config['start_delay'] : self::DEFAULT_DELAY;
+        $this->delay = $this->parseDelay($startDelay);
+    }
+
+    /** @throws ConfigurationException */
+    private function parseDelay($value): int
+    {
+        if (is_int($value) && $value >= 0) {
+            return $value;
         }
+        if (is_string($value) && ctype_digit($value)) {
+            return (int) $value;
+        }
+
+        throw new ConfigurationException(
+            sprintf('Invalid "start_delay" option: expected a non-negative integer or numeric string, got %s', get_debug_type($value))
+        );
+    }
+
+    /** @throws ConfigurationException */
+    private function initSuites(array $config): array
+    {
+        $suites = array_key_exists('suites', $config) ? $config['suites'] : self::DEFAULT_SUITES;
+        if (!is_array($suites)) {
+            throw new ConfigurationException('The "suites" option must be an array of strings');
+        }
+
+        foreach ($suites as $suite) {
+            if (!is_string($suite)) {
+                throw new ConfigurationException('The "suites" option must be an array of strings');
+            }
+        }
+
+        return $suites;
     }
 
     /** @throws ConfigurationException */
     private function initExtraInstances(array $config): void
     {
         $this->extraInstances = self::DEFAULT_EXTRA_INSTANCES;
-        if (isset($config['extra_instances']) && is_array($config['extra_instances'])) {
-            foreach ($config['extra_instances'] as $extraInstance) {
-                $instanceConfig = $extraInstance + self::DEFAULT_CONFIG + ['logs_path' => Config::getDefaultLogsPath()];
-                unset($instanceConfig['extra_instances']);
-                $this->extraInstances[] = new self($instanceConfig, $this->output);
+        $extraInstances = array_key_exists('extra_instances', $config) ? $config['extra_instances'] : self::DEFAULT_EXTRA_INSTANCES;
+        if (!is_array($extraInstances)) {
+            throw new ConfigurationException('The "extra_instances" option must be an array');
+        }
+
+        foreach ($extraInstances as $extraInstance) {
+            if (!is_array($extraInstance)) {
+                throw new ConfigurationException('The "extra_instances" option must be an array of configurations');
             }
+            $instanceConfig = $extraInstance + self::DEFAULT_CONFIG;
+            if (!array_key_exists('logs_path', $instanceConfig)) {
+                $instanceConfig['logs_path'] = self::getDefaultLogsPath();
+            }
+            unset($instanceConfig['extra_instances']);
+            $this->extraInstances[] = new self($instanceConfig, $this->output);
         }
     }
 
-    private function initCertificateKeyPath($config): void
+    /** @throws ConfigurationException */
+    private function initCertificates(array $config): void
     {
-        $this->certificateKey = $config['certificate_key'] ? new Path($config['certificate_key']) : null;
+        $certificate = array_key_exists('certificate', $config) ? $config['certificate'] : null;
+        $certificateKey = array_key_exists('certificate_key', $config) ? $config['certificate_key'] : null;
+
+        if ($certificate !== null) {
+            $certificate = $this->ensureNonEmptyString($certificate, 'certificate');
+        }
+        if ($certificateKey !== null) {
+            $certificateKey = $this->ensureNonEmptyString($certificateKey, 'certificate_key');
+        }
+
+        if ($certificate === null && $certificateKey === null) {
+            $this->certificate = null;
+            $this->certificateKey = null;
+            return;
+        }
+        if ($certificate === null) {
+            throw new ConfigurationException('The "certificate" option is required when "certificate_key" is configured');
+        }
+        if ($certificateKey === null) {
+            throw new ConfigurationException('The "certificate_key" option is required when "certificate" is configured');
+        }
+
+        $this->certificate = new Path($certificate);
+        $this->certificateKey = new Path($certificateKey);
     }
 
-    private function initCertificatePath($config): void
+    /** @throws ConfigurationException */
+    private function getNonEmptyStringOption(array $config, string $key): string
     {
-        $this->certificate = $config['certificate'] ? new Path($config['certificate']) : null;
+        $value = array_key_exists($key, $config) ? $config[$key] : null;
+
+        return $this->ensureNonEmptyString($value, $key);
+    }
+
+    /** @throws ConfigurationException */
+    private function ensureNonEmptyString($value, string $key): string
+    {
+        if (!is_string($value) || trim($value) === '') {
+            throw new ConfigurationException(sprintf('The "%s" option must be a non-empty string', $key));
+        }
+
+        return $value;
     }
 }
