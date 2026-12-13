@@ -21,6 +21,7 @@ namespace Mcustiel\Phiremock\Codeception\Extension;
 
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 /**
  * Manages the current running Phiremock process.
@@ -46,10 +47,19 @@ class PhiremockProcessManager
     public function start(Config $config): void
     {
         $commandBuilder = new CommandBuilder($config);
-        $process = $this->initProcess($commandBuilder);
-        $redactedCommandLine = self::redactCommandLine($process->getCommandLine());
+        $arguments = $commandBuilder->build();
+        $process = $this->initProcess($arguments);
+        $redactedCommandLine = implode(' ', self::redactArguments($arguments));
         call_user_func($this->output, 'Running ' . $redactedCommandLine);
-        $process->start();
+
+        try {
+            $process->start();
+        } catch (Throwable) {
+            // Do not retain the original exception: its message may contain the passphrase.
+            throw new RuntimeException(
+                'Phiremock process failed to launch. Command: ' . $redactedCommandLine
+            );
+        }
 
         usleep(self::STARTUP_CHECK_DELAY_MICROS);
 
@@ -72,16 +82,27 @@ class PhiremockProcessManager
     }
 
     /**
-     * Replaces the value following the certificate passphrase flag with a fixed mask.
+     * Returns a copy of the command arguments with the token following the passphrase flag masked.
      */
-    public static function redactCommandLine(string $commandLine): string
+    public static function redactArguments(array $arguments): array
     {
-        // A single-quoted token may contain escaped quotes, e.g. 'pa'\''ss'.
-        return (string) preg_replace(
-            '/-s(\s+)(?:\'(?:[^\']|\'\\\\\'\')*\'|"[^"]*"|\S+)/',
-            '-s$1***',
-            $commandLine
-        );
+        $redacted = [];
+        $redactNext = false;
+
+        foreach ($arguments as $argument) {
+            if ($redactNext) {
+                $redacted[] = '***';
+                $redactNext = false;
+                continue;
+            }
+
+            $redacted[] = $argument;
+            if ($argument === '-s') {
+                $redactNext = true;
+            }
+        }
+
+        return $redacted;
     }
 
     private function buildStartupFailureMessage(
@@ -157,8 +178,8 @@ class PhiremockProcessManager
         return implode(PHP_EOL, array_slice($lines, -$maxLines));
     }
 
-    private function initProcess(CommandBuilder $builder): Process
+    private function initProcess(array $arguments): Process
     {
-        return Process::fromShellCommandline(implode(' ', $builder->build()));
+        return Process::fromShellCommandline(implode(' ', $arguments));
     }
 }

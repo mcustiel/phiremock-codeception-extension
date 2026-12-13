@@ -9,50 +9,80 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PhiremockProcessManager::class)]
 class PhiremockProcessManagerTest extends TestCase
 {
-    public function testRedactsASingleQuotedCertificatePassphrase(): void
+    public function testRedactsThePassphraseWithoutTouchingAPathTokenContainingTheFlag(): void
     {
-        $commandLine = "exec '/usr/bin/phiremock' -i '0.0.0.0' -p '8086' -s 'secret pass' > '/tmp/phiremock.log' 2>&1";
+        $arguments = [
+            "exec '/usr/bin/phiremock'",
+            '-i',
+            "'0.0.0.0'",
+            '-p',
+            "'8086'",
+            '-k',
+            "'/tmp/key-s '",
+            '-s',
+            "'secret pass'",
+            '>',
+            "'/tmp/phiremock.log'",
+            '2>&1',
+        ];
+
+        $redacted = PhiremockProcessManager::redactArguments($arguments);
 
         self::assertSame(
-            "exec '/usr/bin/phiremock' -i '0.0.0.0' -p '8086' -s *** > '/tmp/phiremock.log' 2>&1",
-            PhiremockProcessManager::redactCommandLine($commandLine)
+            [
+                "exec '/usr/bin/phiremock'",
+                '-i',
+                "'0.0.0.0'",
+                '-p',
+                "'8086'",
+                '-k',
+                "'/tmp/key-s '",
+                '-s',
+                '***',
+                '>',
+                "'/tmp/phiremock.log'",
+                '2>&1',
+            ],
+            $redacted
+        );
+        self::assertSame("'/tmp/key-s '", $arguments[6]);
+        self::assertSame("'secret pass'", $arguments[8]);
+    }
+
+    public function testRedactsASingleQuotedPassphraseArgument(): void
+    {
+        $arguments = ['phiremock', '-s', "'secret pass'", '>', "'/tmp/phiremock.log'", '2>&1'];
+
+        self::assertSame(
+            ['phiremock', '-s', '***', '>', "'/tmp/phiremock.log'", '2>&1'],
+            PhiremockProcessManager::redactArguments($arguments)
         );
     }
 
-    public function testRedactsADoubleQuotedCertificatePassphrase(): void
+    public function testRedactsADoubleQuotedPassphraseArgument(): void
     {
-        $commandLine = 'phiremock -s "secret pass" > /tmp/phiremock.log 2>&1';
+        $arguments = ['phiremock', '-s', '"secret pass"', '>', '/tmp/phiremock.log', '2>&1'];
 
         self::assertSame(
-            'phiremock -s *** > /tmp/phiremock.log 2>&1',
-            PhiremockProcessManager::redactCommandLine($commandLine)
+            ['phiremock', '-s', '***', '>', '/tmp/phiremock.log', '2>&1'],
+            PhiremockProcessManager::redactArguments($arguments)
         );
     }
 
-    public function testRedactsASingleQuotedCertificatePassphraseContainingAQuote(): void
+    public function testRedactsABarePassphraseArgument(): void
     {
-        $commandLine = 'phiremock -s ' . escapeshellarg("pa'ss word") . ' > /tmp/phiremock.log 2>&1';
+        $arguments = ['phiremock', '-s', 'secret', '>', '/tmp/phiremock.log', '2>&1'];
 
         self::assertSame(
-            'phiremock -s *** > /tmp/phiremock.log 2>&1',
-            PhiremockProcessManager::redactCommandLine($commandLine)
+            ['phiremock', '-s', '***', '>', '/tmp/phiremock.log', '2>&1'],
+            PhiremockProcessManager::redactArguments($arguments)
         );
     }
 
-    public function testRedactsABareCertificatePassphrase(): void
+    public function testLeavesArgumentsWithoutAPassphraseFlagUnchanged(): void
     {
-        $commandLine = 'phiremock -s secret > /tmp/phiremock.log 2>&1';
+        $arguments = ["exec '/usr/bin/phiremock'", '-i', "'0.0.0.0'", '-p', "'8086'", '>', "'/tmp/phiremock.log'", '2>&1'];
 
-        self::assertSame(
-            'phiremock -s *** > /tmp/phiremock.log 2>&1',
-            PhiremockProcessManager::redactCommandLine($commandLine)
-        );
-    }
-
-    public function testLeavesACommandWithoutACertificatePassphraseUnchanged(): void
-    {
-        $commandLine = "exec '/usr/bin/phiremock' -i '0.0.0.0' -p '8086' > '/tmp/phiremock.log' 2>&1";
-
-        self::assertSame($commandLine, PhiremockProcessManager::redactCommandLine($commandLine));
+        self::assertSame($arguments, PhiremockProcessManager::redactArguments($arguments));
     }
 }
