@@ -98,11 +98,12 @@ class CommandBuilder
     private function addExpectationsPath(array &$commandline): void
     {
         $path = $this->config->getExpectationsPath();
-        $expectationsPath = is_dir($path) ? $path : '';
-        if ($expectationsPath) {
-            $commandline[] = '-e';
-            $commandline[] = $expectationsPath;
+        if ($path === null) {
+            return;
         }
+
+        $commandline[] = '-e';
+        $commandline[] = escapeshellarg($path);
     }
 
     private function addDebugMode(array &$commandline): void

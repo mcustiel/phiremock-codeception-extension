@@ -53,6 +53,7 @@ class PhiremockProcessManager
             call_user_func($this->output, "Stopping phiremock process with pid: " . $pid);
             $process->stop(3);
         }
+        $this->processes = [];
     }
 
     private function initProcess(CommandBuilder $builder): Process
