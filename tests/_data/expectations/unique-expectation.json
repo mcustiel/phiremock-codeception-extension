@@ -2,13 +2,13 @@
   "request": {
     "method": "GET",
     "url": {
-      "isEqualTo" : "/expectation/2"
+      "isEqualTo": "/__acceptance__/unique-expectation"
     }
   },
   "response": {
     "statusCode": 200,
     "body": {
-      "id": "id"
+      "source": "committed-expectations"
     },
     "headers": {
       "Content-Type": "application/json"

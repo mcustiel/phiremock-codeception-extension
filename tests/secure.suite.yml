@@ -1,0 +1,15 @@
+# Codeception Test Suite Configuration
+#
+# Suite for HTTPS acceptance tests against the secure Phiremock instance.
+
+actor: AcceptanceTester
+modules:
+    enabled:
+        - REST:
+            depends: PhpBrowser
+            url: 'https://localhost:18443'
+        - \Helper\Acceptance
+    config:
+        PhpBrowser:
+            url: 'https://localhost:18443'
+            verify: false

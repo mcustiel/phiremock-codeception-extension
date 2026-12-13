@@ -1,10 +1,10 @@
 <?php
 
 /**
- * This file is part of codeception-phiremock-extension.
+ * This file is part of phiremock-codeception-extension.
  *
  * phiremock-codeception-extension is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
+ * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
@@ -28,29 +28,79 @@ use Mcustiel\Phiremock\Codeception\Extension\ReadinessChecker\PhiremockClientChe
 
 class ReadinessCheckerFactory
 {
-    public static function create(string $host, string $port, bool $isSecure): ReadinessCheckerInterface
-    {
-        if (class_exists(Factory::class)) {
-            $phiremockClient = Factory::createDefault()
-                ->createPhiremockClient(
-                    new Host($host),
-                    new Port($port),
-                    $isSecure ? Scheme::createHttps() : Scheme::createHttp()
-                );
+    /**
+     * Wildcard listen addresses cannot be used to connect to the server.
+     * Probe the loopback interface instead.
+     */
+    private const WILDCARD_CONNECT_HOSTS = [
+        '0.0.0.0' => '127.0.0.1',
+        '::'      => '::1',
+        '[::]'    => '::1',
+    ];
 
-            return new PhiremockClientChecker(
-                $phiremockClient
+    public static function create(
+        string $host,
+        string $port,
+        bool $isSecure,
+        ?string $certificatePath = null
+    ): ReadinessCheckerInterface {
+        $connectHost = self::connectHost($host);
+        $certificatePath = $isSecure ? $certificatePath : null;
+
+        // The curl checker can trust the configured certificate. Prefer it when
+        // a certificate is available, otherwise retain the Phiremock client.
+        if ($certificatePath === null && class_exists(Factory::class)) {
+            return self::createPhiremockClientChecker($connectHost, $port, $isSecure);
+        }
+
+        if (extension_loaded('curl')) {
+            return new CurlChecker(
+                self::buildBaseUrl($connectHost, $port, $isSecure),
+                $certificatePath
             );
-        } elseif (extension_loaded('curl')) {
-            $url = 'http' . ($isSecure ? 's' : '')
-                . '://' . $host
-                . ($port !== '' ? ':' . $port : '');
+        }
 
-            return new CurlChecker($url);
+        if (class_exists(Factory::class)) {
+            return self::createPhiremockClientChecker($connectHost, $port, $isSecure);
         }
 
         throw new \RuntimeException(
             'Config wait_until_ready is enabled but no readiness checker can be run. Check if you have Phiremock Client installed or curl extension enabled.'
         );
+    }
+
+    public static function connectHost(string $bindHost): string
+    {
+        return self::WILDCARD_CONNECT_HOSTS[$bindHost] ?? $bindHost;
+    }
+
+    public static function buildBaseUrl(string $host, string $port, bool $isSecure): string
+    {
+        $url = ($isSecure ? 'https' : 'http') . '://' . self::formatHostForUrl($host);
+
+        return $port !== '' ? $url . ':' . $port : $url;
+    }
+
+    public static function formatHostForUrl(string $host): string
+    {
+        $isBracketed = str_starts_with($host, '[') && str_ends_with($host, ']');
+        $isIpv6Literal = str_contains($host, ':');
+
+        return $isIpv6Literal && !$isBracketed ? '[' . $host . ']' : $host;
+    }
+
+    private static function createPhiremockClientChecker(
+        string $host,
+        string $port,
+        bool $isSecure
+    ): ReadinessCheckerInterface {
+        $phiremockClient = Factory::createDefault()
+            ->createPhiremockClient(
+                new Host($host),
+                new Port($port),
+                $isSecure ? Scheme::createHttps() : Scheme::createHttp()
+            );
+
+        return new PhiremockClientChecker($phiremockClient);
     }
 }
