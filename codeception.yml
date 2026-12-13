@@ -17,7 +17,7 @@ extensions:
         \Codeception\Extension\Phiremock:
             listen: 127.0.0.1:18080
             debug: true
-            expectations_path:
+            expectations_path: tests/_data/expectations
             server_factory: Mcustiel\Phiremock\Codeception\Module\Tests\Helpers\FactoryWithGuzzle7
             wait_until_ready: true
             wait_until_ready_timeout: 10
