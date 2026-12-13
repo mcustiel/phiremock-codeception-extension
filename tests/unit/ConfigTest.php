@@ -94,6 +94,15 @@ class ConfigTest extends TestCase
         $this->createConfig(['certificate_key' => '/tmp/certificate.key']);
     }
 
+    #[DataProvider('nonStringCertificateValues')]
+    public function testRejectsCertificatesThatAreNotNonEmptyStrings(string $option, mixed $value): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($option);
+
+        $this->createConfig([$option => $value]);
+    }
+
     public function testAcceptsCertificateAndKeyAsSecureConfiguration(): void
     {
         $config = $this->createConfig([
@@ -187,6 +196,8 @@ class ConfigTest extends TestCase
             'missing interface'     => [':8086'],
             'empty port'            => ['127.0.0.1:'],
             'empty bracketed host'  => ['[]:8086'],
+            'extra colon segment'   => ['localhost:18080:extra'],
+            'invalid bracketed ipv6' => ['[::g]:18080'],
         ];
     }
 
@@ -206,6 +217,18 @@ class ConfigTest extends TestCase
             'float'             => [1.5],
             'null'              => [null],
             'non numeric string' => ['abc'],
+        ];
+    }
+
+    public static function nonStringCertificateValues(): array
+    {
+        return [
+            'certificate array'            => ['certificate', []],
+            'certificate false'            => ['certificate', false],
+            'certificate empty string'     => ['certificate', ''],
+            'certificate_key array'        => ['certificate_key', []],
+            'certificate_key false'        => ['certificate_key', false],
+            'certificate_key empty string' => ['certificate_key', ''],
         ];
     }
 

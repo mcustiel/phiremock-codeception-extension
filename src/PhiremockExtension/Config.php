@@ -243,6 +243,8 @@ class Config
         }
 
         if (substr_count($listen, ':') > 1) {
+            $this->ensureIpv6InterfaceIsValid($listen);
+
             return [$listen, null];
         }
 
@@ -264,6 +266,8 @@ class Config
         }
 
         $interface = substr($listen, 1, $closingBracket - 1);
+        $this->ensureIpv6InterfaceIsValid($interface);
+
         $remainder = substr($listen, $closingBracket + 1);
         if ($remainder === '') {
             return [$interface, null];
@@ -273,6 +277,14 @@ class Config
         }
 
         return [$interface, substr($remainder, 1)];
+    }
+
+    /** @throws ConfigurationException */
+    private function ensureIpv6InterfaceIsValid(string $interface): void
+    {
+        if (filter_var($interface, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            throw new ConfigurationException('The "listen" option must contain a valid IPv6 address');
+        }
     }
 
     /** @throws ConfigurationException */
@@ -380,25 +392,26 @@ class Config
     /** @throws ConfigurationException */
     private function initCertificates(array $config): void
     {
-        $certificate = array_key_exists('certificate', $config) ? $config['certificate'] : self::DEFAULT_CERTIFICATE;
-        $certificateKey = array_key_exists('certificate_key', $config) ? $config['certificate_key'] : self::DEFAULT_CERTIFICATE_KEY;
+        $certificate = array_key_exists('certificate', $config) ? $config['certificate'] : null;
+        $certificateKey = array_key_exists('certificate_key', $config) ? $config['certificate_key'] : null;
 
-        if (!$certificate && !$certificateKey) {
+        if ($certificate !== null) {
+            $certificate = $this->ensureNonEmptyString($certificate, 'certificate');
+        }
+        if ($certificateKey !== null) {
+            $certificateKey = $this->ensureNonEmptyString($certificateKey, 'certificate_key');
+        }
+
+        if ($certificate === null && $certificateKey === null) {
             $this->certificate = null;
             $this->certificateKey = null;
             return;
         }
-        if (!$certificate) {
+        if ($certificate === null) {
             throw new ConfigurationException('The "certificate" option is required when "certificate_key" is configured');
         }
-        if (!$certificateKey) {
+        if ($certificateKey === null) {
             throw new ConfigurationException('The "certificate_key" option is required when "certificate" is configured');
-        }
-        if (!is_string($certificate) || trim($certificate) === '') {
-            throw new ConfigurationException('The "certificate" option must be a non-empty string');
-        }
-        if (!is_string($certificateKey) || trim($certificateKey) === '') {
-            throw new ConfigurationException('The "certificate_key" option must be a non-empty string');
         }
 
         $this->certificate = new Path($certificate);
@@ -409,6 +422,13 @@ class Config
     private function getNonEmptyStringOption(array $config, string $key): string
     {
         $value = array_key_exists($key, $config) ? $config[$key] : null;
+
+        return $this->ensureNonEmptyString($value, $key);
+    }
+
+    /** @throws ConfigurationException */
+    private function ensureNonEmptyString($value, string $key): string
+    {
         if (!is_string($value) || trim($value) === '') {
             throw new ConfigurationException(sprintf('The "%s" option must be a non-empty string', $key));
         }
