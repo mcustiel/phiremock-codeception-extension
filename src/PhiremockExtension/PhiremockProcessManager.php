@@ -19,13 +19,19 @@
 
 namespace Mcustiel\Phiremock\Codeception\Extension;
 
+use RuntimeException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 /**
  * Manages the current running Phiremock process.
  */
 class PhiremockProcessManager
 {
+    private const STARTUP_CHECK_DELAY_MICROS = 100000;
+    private const LOG_TAIL_MAX_LINES = 20;
+    private const LOG_TAIL_MAX_BYTES = 65536;
+
     /** @var Process[] */
     private $processes;
 
@@ -41,9 +47,28 @@ class PhiremockProcessManager
     public function start(Config $config): void
     {
         $commandBuilder = new CommandBuilder($config);
-        $process = $this->initProcess($commandBuilder);
-        call_user_func($this->output, 'Running ' . $process->getCommandLine());
-        $process->start();
+        $arguments = $commandBuilder->build();
+        $process = $this->initProcess($arguments);
+        $redactedCommandLine = implode(' ', self::redactArguments($arguments));
+        call_user_func($this->output, 'Running ' . $redactedCommandLine);
+
+        try {
+            $process->start();
+        } catch (Throwable) {
+            // Do not retain the original exception: its message may contain the passphrase.
+            throw new RuntimeException(
+                'Phiremock process failed to launch. Command: ' . $redactedCommandLine
+            );
+        }
+
+        usleep(self::STARTUP_CHECK_DELAY_MICROS);
+
+        if (!$process->isRunning()) {
+            throw new RuntimeException(
+                $this->buildStartupFailureMessage($process, $commandBuilder, $redactedCommandLine)
+            );
+        }
+
         $this->processes[$process->getPid()] = $process;
     }
 
@@ -56,13 +81,105 @@ class PhiremockProcessManager
         $this->processes = [];
     }
 
-    private function initProcess(CommandBuilder $builder): Process
+    /**
+     * Returns a copy of the command arguments with the token following the passphrase flag masked.
+     */
+    public static function redactArguments(array $arguments): array
     {
-        $commandline = $builder->build();
+        $redacted = [];
+        $redactNext = false;
 
-        if (method_exists(Process::class, 'fromShellCommandline')) {
-            return Process::fromShellCommandline(implode(' ', $commandline));
+        foreach ($arguments as $argument) {
+            if ($redactNext) {
+                $redacted[] = '***';
+                $redactNext = false;
+                continue;
+            }
+
+            $redacted[] = $argument;
+            if ($argument === '-s') {
+                $redactNext = true;
+            }
         }
-        return new Process(implode(' ', $commandline));
+
+        return $redacted;
+    }
+
+    private function buildStartupFailureMessage(
+        Process $process,
+        CommandBuilder $commandBuilder,
+        string $redactedCommandLine
+    ): string {
+        $exitCode = $process->getExitCode();
+        $message = sprintf(
+            'Phiremock process failed to start. Exit code: %s. Command: %s',
+            $exitCode === null ? 'unknown' : (string) $exitCode,
+            $redactedCommandLine
+        );
+
+        $logTail = $this->readLogTail($commandBuilder->getLogFilePath());
+        if ($logTail !== null && $logTail !== '') {
+            $message .= PHP_EOL . 'Log output:' . PHP_EOL . $logTail;
+        }
+
+        return $message;
+    }
+
+    private function readLogTail(string $logFile): ?string
+    {
+        if (!is_file($logFile) || !is_readable($logFile)) {
+            return null;
+        }
+
+        $handle = @fopen($logFile, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+
+        try {
+            return $this->readLastLines($handle, self::LOG_TAIL_MAX_LINES, self::LOG_TAIL_MAX_BYTES);
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function readLastLines($handle, int $maxLines, int $maxBytes): string
+    {
+        fseek($handle, 0, SEEK_END);
+        $position = ftell($handle);
+        if ($position === false) {
+            return '';
+        }
+
+        $buffer = '';
+        while ($position > 0 && strlen($buffer) < $maxBytes && substr_count($buffer, "\n") <= $maxLines) {
+            $bytesToRead = min(4096, $position, $maxBytes - strlen($buffer));
+            if ($bytesToRead <= 0) {
+                break;
+            }
+
+            $position -= $bytesToRead;
+            fseek($handle, $position);
+            $chunk = fread($handle, $bytesToRead);
+            if ($chunk === false) {
+                break;
+            }
+            $buffer = $chunk . $buffer;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', rtrim($buffer, "\r\n"));
+        if ($lines === false) {
+            return '';
+        }
+
+        return implode(PHP_EOL, array_slice($lines, -$maxLines));
+    }
+
+    private function initProcess(array $arguments): Process
+    {
+        return Process::fromShellCommandline(implode(' ', $arguments));
     }
 }
