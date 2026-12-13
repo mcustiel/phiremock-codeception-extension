@@ -1,1 +1,3 @@
 certificate-*
+!certificate-cert.pem
+!certificate-key.key

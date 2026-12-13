@@ -165,6 +165,55 @@ class ConfigTest extends TestCase
         self::assertSame(['unit'], $extraInstances[0]->getSuites());
     }
 
+    public function testBuildsExtraInstancesWithTheirOwnListenAddressSuitesAndLogsPath(): void
+    {
+        $firstLogsPath = sys_get_temp_dir() . '/phiremock-first.log';
+        $secondLogsPath = sys_get_temp_dir() . '/phiremock-second.log';
+
+        $config = $this->createConfig([
+            'extra_instances' => [
+                [
+                    'listen'    => '127.0.0.1:18080',
+                    'debug'     => true,
+                    'suites'    => ['first'],
+                    'logs_path' => $firstLogsPath,
+                ],
+                [
+                    'listen'    => '127.0.0.1:18081',
+                    'suites'    => ['second'],
+                    'logs_path' => $secondLogsPath,
+                ],
+            ],
+        ]);
+
+        $instances = $config->getExtraInstances();
+
+        self::assertCount(2, $instances);
+        self::assertSame('127.0.0.1', $instances[0]->getInterface());
+        self::assertSame(18080, (int) $instances[0]->getPort());
+        self::assertSame(['first'], $instances[0]->getSuites());
+        self::assertSame($firstLogsPath, $instances[0]->getLogsPath());
+        self::assertTrue($instances[0]->isDebugMode());
+        self::assertSame('127.0.0.1', $instances[1]->getInterface());
+        self::assertSame(18081, (int) $instances[1]->getPort());
+        self::assertSame(['second'], $instances[1]->getSuites());
+        self::assertSame($secondLogsPath, $instances[1]->getLogsPath());
+        self::assertFalse($instances[1]->isDebugMode());
+    }
+
+    public function testCastsTheDebugFlagToBoolean(): void
+    {
+        self::assertTrue($this->createConfig(['debug' => '1'])->isDebugMode());
+        self::assertFalse($this->createConfig(['debug' => '0'])->isDebugMode());
+    }
+
+    public function testReturnsTheConfiguredLogsPath(): void
+    {
+        $logsPath = sys_get_temp_dir() . '/phiremock.log';
+
+        self::assertSame($logsPath, $this->createConfig(['logs_path' => $logsPath])->getLogsPath());
+    }
+
     #[DataProvider('invalidPathOptions')]
     public function testRejectsInvalidPathOptions(string $option, mixed $value): void
     {

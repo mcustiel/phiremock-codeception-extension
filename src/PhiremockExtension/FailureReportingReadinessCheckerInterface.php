@@ -1,10 +1,10 @@
 <?php
 
 /**
- * This file is part of phiremock-codeception-extension.
+ * This file is part of codeception-phiremock-extension.
  *
  * phiremock-codeception-extension is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
+ * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
@@ -17,11 +17,13 @@
  * along with phiremock-codeception-extension.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-namespace Helper;
+namespace Mcustiel\Phiremock\Codeception\Extension;
 
-// here you can define custom actions
-// all public methods declared in helper class will be available in $I
-
-class Functional extends \Codeception\Module
+/**
+ * Optional capability for readiness checkers to report why the last attempt
+ * failed, so a timeout can surface a useful diagnostic.
+ */
+interface FailureReportingReadinessCheckerInterface extends ReadinessCheckerInterface
 {
+    public function getLastFailureMessage(): ?string;
 }
