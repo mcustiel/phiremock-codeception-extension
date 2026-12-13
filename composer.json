@@ -48,6 +48,8 @@
 		"mcustiel/phiremock-client": "^3.0"
 	},
 	"suggest": {
+		"ext-curl": "Required only for the wait_until_ready fallback when mcustiel/phiremock-client is not installed",
+		"mcustiel/phiremock-client": "Preferred client used by wait_until_ready when installed",
 		"mcustiel/phiremock-server": "As a dev-requirement. Allows the extension to start phiremock automatically from vendor/bin"
 	},
 	"prefer-stable": true
