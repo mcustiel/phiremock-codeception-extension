@@ -19,6 +19,7 @@
 
 namespace Mcustiel\Phiremock\Codeception\Extension;
 
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -26,6 +27,10 @@ use Symfony\Component\Process\Process;
  */
 class PhiremockProcessManager
 {
+    private const STARTUP_CHECK_DELAY_MICROS = 100000;
+    private const LOG_TAIL_MAX_LINES = 20;
+    private const LOG_TAIL_MAX_BYTES = 65536;
+
     /** @var Process[] */
     private $processes;
 
@@ -42,8 +47,18 @@ class PhiremockProcessManager
     {
         $commandBuilder = new CommandBuilder($config);
         $process = $this->initProcess($commandBuilder);
-        call_user_func($this->output, 'Running ' . $process->getCommandLine());
+        $redactedCommandLine = self::redactCommandLine($process->getCommandLine());
+        call_user_func($this->output, 'Running ' . $redactedCommandLine);
         $process->start();
+
+        usleep(self::STARTUP_CHECK_DELAY_MICROS);
+
+        if (!$process->isRunning()) {
+            throw new RuntimeException(
+                $this->buildStartupFailureMessage($process, $commandBuilder, $redactedCommandLine)
+            );
+        }
+
         $this->processes[$process->getPid()] = $process;
     }
 
@@ -53,15 +68,97 @@ class PhiremockProcessManager
             call_user_func($this->output, "Stopping phiremock process with pid: " . $pid);
             $process->stop(3);
         }
+        $this->processes = [];
+    }
+
+    /**
+     * Replaces the value following the certificate passphrase flag with a fixed mask.
+     */
+    public static function redactCommandLine(string $commandLine): string
+    {
+        // A single-quoted token may contain escaped quotes, e.g. 'pa'\''ss'.
+        return (string) preg_replace(
+            '/-s(\s+)(?:\'(?:[^\']|\'\\\\\'\')*\'|"[^"]*"|\S+)/',
+            '-s$1***',
+            $commandLine
+        );
+    }
+
+    private function buildStartupFailureMessage(
+        Process $process,
+        CommandBuilder $commandBuilder,
+        string $redactedCommandLine
+    ): string {
+        $exitCode = $process->getExitCode();
+        $message = sprintf(
+            'Phiremock process failed to start. Exit code: %s. Command: %s',
+            $exitCode === null ? 'unknown' : (string) $exitCode,
+            $redactedCommandLine
+        );
+
+        $logTail = $this->readLogTail($commandBuilder->getLogFilePath());
+        if ($logTail !== null && $logTail !== '') {
+            $message .= PHP_EOL . 'Log output:' . PHP_EOL . $logTail;
+        }
+
+        return $message;
+    }
+
+    private function readLogTail(string $logFile): ?string
+    {
+        if (!is_file($logFile) || !is_readable($logFile)) {
+            return null;
+        }
+
+        $handle = @fopen($logFile, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+
+        try {
+            return $this->readLastLines($handle, self::LOG_TAIL_MAX_LINES, self::LOG_TAIL_MAX_BYTES);
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function readLastLines($handle, int $maxLines, int $maxBytes): string
+    {
+        fseek($handle, 0, SEEK_END);
+        $position = ftell($handle);
+        if ($position === false) {
+            return '';
+        }
+
+        $buffer = '';
+        while ($position > 0 && strlen($buffer) < $maxBytes && substr_count($buffer, "\n") <= $maxLines) {
+            $bytesToRead = min(4096, $position, $maxBytes - strlen($buffer));
+            if ($bytesToRead <= 0) {
+                break;
+            }
+
+            $position -= $bytesToRead;
+            fseek($handle, $position);
+            $chunk = fread($handle, $bytesToRead);
+            if ($chunk === false) {
+                break;
+            }
+            $buffer = $chunk . $buffer;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', rtrim($buffer, "\r\n"));
+        if ($lines === false) {
+            return '';
+        }
+
+        return implode(PHP_EOL, array_slice($lines, -$maxLines));
     }
 
     private function initProcess(CommandBuilder $builder): Process
     {
-        $commandline = $builder->build();
-
-        if (method_exists(Process::class, 'fromShellCommandline')) {
-            return Process::fromShellCommandline(implode(' ', $commandline));
-        }
-        return new Process(implode(' ', $commandline));
+        return Process::fromShellCommandline(implode(' ', $builder->build()));
     }
 }

@@ -37,11 +37,11 @@ class CommandBuilder
         $phiremockPath = is_file($path) ? $path : $path . DIRECTORY_SEPARATOR . 'phiremock';
 
         $commandLine = [
-            $this->getCommandPrefix() . $phiremockPath,
+            $this->getCommandPrefix() . escapeshellarg($phiremockPath),
             '-i',
-            $this->config->getInterface(),
+            escapeshellarg($this->config->getInterface()),
             '-p',
-            $this->config->getPort(),
+            escapeshellarg($this->config->getPort()),
         ];
 
         $this->addDebugMode($commandLine);
@@ -56,6 +56,12 @@ class CommandBuilder
         return $commandLine;
     }
 
+    public function getLogFilePath(): string
+    {
+        $path = $this->config->getLogsPath();
+        return is_dir($path) ? $path . DIRECTORY_SEPARATOR . self::LOG_FILE_NAME : $path;
+    }
+
     private function getCommandPrefix(): string
     {
         return $this->isWindows() ? '' : 'exec ';
@@ -68,22 +74,22 @@ class CommandBuilder
 
     private function addLogFile(array &$commandline): void
     {
-        $path = $this->config->getLogsPath();
-        $logFile = is_dir($path) ? $path . DIRECTORY_SEPARATOR . self::LOG_FILE_NAME : $path;
-        $commandline[] = $logFile;
+        $commandline[] = escapeshellarg($this->getLogFilePath());
     }
 
     private function addCertificate(array &$commandline): void
     {
-        if ($this->config->getCertificatePath()) {
-            $commandline[] = '-t';
-            $commandline[] = $this->config->getCertificatePath();
-            $commandline[] = '-k';
-            $commandline[] = $this->config->getCertificateKeyPath();
-            if ($this->config->getCertificatePassphrase()) {
-                $commandline[] = '-s';
-                $commandline[] = $this->config->getCertificatePassphrase();
-            }
+        if (!$this->config->isSecure()) {
+            return;
+        }
+
+        $commandline[] = '-t';
+        $commandline[] = escapeshellarg($this->config->getCertificatePath());
+        $commandline[] = '-k';
+        $commandline[] = escapeshellarg($this->config->getCertificateKeyPath());
+        if ($this->config->getCertificatePassphrase()) {
+            $commandline[] = '-s';
+            $commandline[] = escapeshellarg($this->config->getCertificatePassphrase());
         }
     }
 
@@ -98,10 +104,14 @@ class CommandBuilder
     private function addExpectationsPath(array &$commandline): void
     {
         $path = $this->config->getExpectationsPath();
+        if ($path === null) {
+            return;
+        }
+
         $expectationsPath = is_dir($path) ? $path : '';
         if ($expectationsPath) {
             $commandline[] = '-e';
-            $commandline[] = $expectationsPath;
+            $commandline[] = escapeshellarg($expectationsPath);
         }
     }
 
