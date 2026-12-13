@@ -19,8 +19,6 @@
 
 namespace Mcustiel\Phiremock\Codeception\Extension;
 
-use Mcustiel\Phiremock\Client\Connection\Host;
-use Mcustiel\Phiremock\Client\Connection\Port;
 use Mcustiel\Phiremock\Client\Connection\Scheme;
 use Mcustiel\Phiremock\Client\Factory;
 use Mcustiel\Phiremock\Codeception\Extension\ReadinessChecker\CurlChecker;
@@ -60,6 +58,12 @@ class ReadinessCheckerFactory
             );
         }
 
+        if ($certificatePath !== null) {
+            throw new \RuntimeException(
+                'Secure readiness checks require the curl extension so the configured certificate can be verified as the CA.'
+            );
+        }
+
         if (class_exists(Factory::class)) {
             return self::createPhiremockClientChecker($connectHost, $port, $isSecure);
         }
@@ -96,9 +100,9 @@ class ReadinessCheckerFactory
     ): ReadinessCheckerInterface {
         $phiremockClient = Factory::createDefault()
             ->createPhiremockClient(
-                new Host($host),
-                new Port($port),
-                $isSecure ? Scheme::createHttps() : Scheme::createHttp()
+                $host,
+                (int) $port,
+                $isSecure ? Scheme::HTTPS : Scheme::HTTP
             );
 
         return new PhiremockClientChecker($phiremockClient);

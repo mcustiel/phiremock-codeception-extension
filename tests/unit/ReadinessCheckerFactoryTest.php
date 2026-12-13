@@ -2,6 +2,8 @@
 
 namespace Mcustiel\Phiremock\Codeception\Extension\Tests\Unit;
 
+use Mcustiel\Phiremock\Codeception\Extension\ReadinessChecker\CurlChecker;
+use Mcustiel\Phiremock\Codeception\Extension\ReadinessChecker\PhiremockClientChecker;
 use Mcustiel\Phiremock\Codeception\Extension\ReadinessCheckerFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -56,6 +58,22 @@ class ReadinessCheckerFactoryTest extends TestCase
         self::assertSame(
             'http://localhost',
             ReadinessCheckerFactory::buildBaseUrl('localhost', '', false)
+        );
+    }
+
+    public function testCreatesThePhiremockClientCheckerForHttpWhenTheClientIsInstalled(): void
+    {
+        self::assertInstanceOf(
+            PhiremockClientChecker::class,
+            ReadinessCheckerFactory::create('127.0.0.1', '8086', false)
+        );
+    }
+
+    public function testUsesTheCurlCheckerForSecureInstancesSoTheCertificateCanBeVerified(): void
+    {
+        self::assertInstanceOf(
+            CurlChecker::class,
+            ReadinessCheckerFactory::create('127.0.0.1', '18443', true, '/tmp/certificate.pem')
         );
     }
 }
