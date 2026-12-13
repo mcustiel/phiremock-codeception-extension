@@ -69,13 +69,13 @@ class ConfigTest extends TestCase
         self::assertCount(2, $instances);
         self::assertInstanceOf(Config::class, $instances[0]);
         self::assertSame('127.0.0.1', $instances[0]->getInterface());
-        self::assertSame('18080', $instances[0]->getPort());
+        self::assertSame(18080, (int) $instances[0]->getPort());
         self::assertSame(['first'], $instances[0]->getSuites());
         self::assertSame($firstLogsPath, $instances[0]->getLogsPath());
         self::assertTrue($instances[0]->isDebugMode());
         self::assertInstanceOf(Config::class, $instances[1]);
         self::assertSame('127.0.0.1', $instances[1]->getInterface());
-        self::assertSame('18081', $instances[1]->getPort());
+        self::assertSame(18081, (int) $instances[1]->getPort());
         self::assertSame(['second'], $instances[1]->getSuites());
         self::assertSame($secondLogsPath, $instances[1]->getLogsPath());
         self::assertFalse($instances[1]->isDebugMode());
