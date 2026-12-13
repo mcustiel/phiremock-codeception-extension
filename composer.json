@@ -41,7 +41,8 @@
 	"require-dev": {
 		"mcustiel/phiremock-server": "^3.0",
 		"codeception/module-rest": "^3.0",
-		"codeception/module-phpbrowser": "^4.0"
+		"codeception/module-phpbrowser": "^4.0",
+		"guzzlehttp/guzzle": "^7.0|^8.0"
 	},
 	"suggest": {
 		"mcustiel/phiremock-server": "As a dev-requirement. Allows the extension to start phiremock automatically from vendor/bin"
