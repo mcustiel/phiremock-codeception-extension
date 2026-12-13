@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php-versions: ['8.2', '8.3', '8.4', '8.5' ]
+        php-versions: ['8.3', '8.4', '8.5', '8.6' ]
     steps:
       - uses: actions/checkout@v6
       - name: Setup php
@@ -22,5 +22,20 @@ jobs:
         run: composer validate
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction --no-suggest
+      - name: PHPUnit
+        run: php vendor/bin/phpunit
       - name: Codeception
         run: php vendor/bin/codecept run
+
+  coding_standards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup php
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: php-cs-fixer
+      - name: Coding standards
+        run: php-cs-fixer fix --dry-run --diff --using-cache=no

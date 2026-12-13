@@ -11,4 +11,4 @@ build:
     php82:
       environment:
         php:
-          version: 8.2
+          version: 8.3
