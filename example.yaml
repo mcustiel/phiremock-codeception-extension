@@ -1,8 +1,11 @@
 extensions:
-  Phiremock:
-    listen: 0.0.0.0:18080
-    bin_path: /my/path/to/phiremock
-    logs_path: /path/to/logs/dir
-    debug: false
-    expectations_path: /path/to/expectations/dir
-    startDelay: 1
+  enabled:
+    - \Codeception\Extension\Phiremock
+  config:
+    \Codeception\Extension\Phiremock:
+      listen: 0.0.0.0:18080
+      bin_path: /my/path/to/phiremock
+      logs_path: /path/to/logs/dir
+      debug: false
+      expectations_path: /path/to/expectations/dir
+      start_delay: 1
