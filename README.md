@@ -9,7 +9,7 @@ Phiremock Codeception Extension gives you:
 * Per-instance suite filtering by Codeception suite base name.
 * Optional readiness checks for every started instance.
 * HTTP and HTTPS listeners, with independent certificate settings per instance.
-* Readiness checks through Phiremock Client when installed, with `ext-curl` as fallback.
+* Readiness checks through Phiremock Client for HTTP, with `ext-curl` used for HTTPS and when the client is not installed.
 * Expectation directories passed to Phiremock Server, including directories that do not exist yet and paths containing spaces.
 * Optional custom Phiremock Server factory passed with `-f`.
 
@@ -23,7 +23,7 @@ Phiremock Codeception Extension gives you:
 - Codeception 5.
 - Composer.
 - Optional: `mcustiel/phiremock-server` 3.x. The extension starts it automatically from `vendor/bin/phiremock`. Without it, point `bin_path` to a Phiremock Server executable, phar or wrapper script.
-- Optional: `mcustiel/phiremock-client` 3.x for the preferred readiness check. Install `guzzlehttp/guzzle` 8.x with it, because Phiremock Client uses Guzzle as its default PSR-18 client. Without Phiremock Client, `wait_until_ready` uses `ext-curl`, which must be enabled. If neither is available and `wait_until_ready` is enabled, the suite fails with a runtime error.
+- Optional: `mcustiel/phiremock-client` 3.x for the preferred HTTP readiness check. Install `guzzlehttp/guzzle` 8.x with it, because Phiremock Client uses Guzzle as its default PSR-18 client. Without Phiremock Client, HTTP readiness uses `ext-curl`. HTTPS readiness always requires `ext-curl` so the configured certificate can be used as CA. If no usable checker is available and `wait_until_ready` is enabled, the suite fails with a runtime error.
 - Optional: `guzzlehttp/guzzle` 8.x, used by the Phiremock Client readiness path and by the custom factory example.
 
 ## Installation
@@ -48,7 +48,7 @@ To use Phiremock Client for readiness checks, install it with its default PSR-18
 composer require --dev mcustiel/phiremock-client:^3.0 guzzlehttp/guzzle:^8.0
 ```
 
-Phiremock Client is optional. When it is not installed, readiness checks use `ext-curl`.
+Phiremock Client is optional. HTTP readiness checks use it when installed and fall back to `ext-curl` otherwise. HTTPS readiness always uses `ext-curl`.
 
 ## Configuration
 
@@ -87,7 +87,7 @@ Relative paths are resolved against the Codeception project directory; absolute 
 | `debug` | `false` | Enables Phiremock Server debug output. |
 | `start_delay` | `0` | Seconds to wait after starting the instances, before readiness checks and tests. |
 | `wait_until_ready` | `false` | Polls the instance until it answers with a 2xx status before running tests. |
-| `wait_until_ready_timeout` | `30` | Overall deadline for each instance's readiness check, in seconds. |
+| `wait_until_ready_timeout` | `30` | Retry timeout in seconds, checked between readiness attempts; an in-flight request and the polling sleep can exceed it. |
 | `wait_until_ready_interval` | `50000` | Delay between readiness attempts, in microseconds. |
 | `expectations_path` | `null` (unset) | Directory of JSON expectation files passed to the server with `-e`. |
 | `certificate` | `null` | TLS certificate for an HTTPS listener. Must be set with `certificate_key`. |
@@ -131,13 +131,13 @@ Seconds to wait after starting the instances selected for a suite, before readin
 
 Whether the extension should wait for this instance to accept requests before running tests. When enabled, the extension polls the instance until it answers the readiness request with a 2xx status. Each started instance is checked independently, using its own timeout, interval and TLS settings.
 
-The preferred implementation uses Phiremock Client when `mcustiel/phiremock-client` is installed. Otherwise the extension falls back to `ext-curl`. For HTTPS instances the curl checker is used even when Phiremock Client is installed, because the configured `certificate` is used as the CA when verifying the TLS connection; this accepts the self-signed certificate used by the test server while keeping peer and hostname verification enabled. If neither Phiremock Client nor `ext-curl` is available, the suite fails with a runtime error explaining the missing dependency.
+For HTTP instances the preferred implementation uses Phiremock Client when `mcustiel/phiremock-client` is installed, and falls back to `ext-curl` otherwise. For HTTPS instances the curl checker is always used and `ext-curl` is required, even when Phiremock Client is installed, because the configured `certificate` is used as the CA when verifying the TLS connection; this accepts the self-signed certificate used by the test server while keeping peer and hostname verification enabled. If no usable checker is available, the suite fails with a runtime error explaining the missing dependency. Secure readiness never falls back to a checker that cannot verify the configured certificate.
 
 **Default:** `false`
 
 #### wait_until_ready_timeout
 
-Maximum number of seconds to wait for each instance. This is an overall deadline for that instance's readiness check, not a per-request timeout. If the deadline expires, the suite fails with a runtime error.
+Retry timeout in seconds. The extension checks the elapsed time after a failed readiness attempt and the polling sleep, so a single in-flight request or polling sleep can exceed this value; it is not a strict overall deadline. When it expires, the suite fails with a runtime error.
 
 **Default:** `30`
 
@@ -157,7 +157,7 @@ When this option is unset, no `-e` argument is passed and Phiremock Server uses 
 
 #### certificate
 
-Path to the TLS certificate file for an HTTPS listener. Configure it together with `certificate_key`; HTTPS is enabled only when both are set. When readiness checks are enabled for an HTTPS instance, this certificate is also used as the CA to verify the TLS connection.
+Path to the TLS certificate file for an HTTPS listener. Configure it together with `certificate_key`; HTTPS is enabled only when both are set. When readiness checks are enabled for an HTTPS instance, `ext-curl` is required and this certificate is used as the CA to verify the TLS connection.
 
 **Default:** `null`
 
